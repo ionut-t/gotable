@@ -5,9 +5,9 @@ import (
 	"log"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	table "github.com/ionut-t/gotable"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	table "github.com/ionut-t/gotable/v2"
 )
 
 type model struct {
@@ -20,7 +20,6 @@ type model struct {
 }
 
 func initialModel() model {
-
 	t := table.New()
 	t.SetHeaders([]string{
 		"ID", "Name", "Department", "Salary", "Location", "Years", "Status",
@@ -127,7 +126,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Reserve space for info line
 		m.table.SetSize(msg.Width, msg.Height-3)
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "q", "ctrl+c", "esc":
 			return m, tea.Quit
@@ -172,7 +171,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m model) View() string {
+func (m model) View() tea.View {
 	// Main table view
 	tableView := m.table.View()
 
@@ -203,11 +202,14 @@ func (m model) View() string {
 		selectedCell,
 	)
 
-	return tableView + "\n" + m.infoStyle.Render(info)
+	content := tableView + "\n" + m.infoStyle.Render(info)
+	v := tea.NewView(content)
+	v.AltScreen = true
+	return v
 }
 
 func main() {
-	p := tea.NewProgram(initialModel(), tea.WithAltScreen())
+	p := tea.NewProgram(initialModel())
 	if _, err := p.Run(); err != nil {
 		log.Fatal(err)
 	}
