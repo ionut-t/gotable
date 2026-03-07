@@ -7,7 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	table "github.com/ionut-t/gotable/v2"
+	table "github.com/ionut-t/gotable"
 )
 
 type model struct {
