@@ -6,6 +6,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // SelectionMode defines how selections work (can be combined with bitwise OR)
@@ -252,16 +253,16 @@ func (m *Model) calculateColumnWidths() {
 
 	// Check header widths
 	for i, header := range m.headers {
-		if i < numCols && len(header) > m.columnWidths[i] {
-			m.columnWidths[i] = len(header)
+		if w := ansi.StringWidth(header); i < numCols && w > m.columnWidths[i] {
+			m.columnWidths[i] = w
 		}
 	}
 
 	// Check row widths and find the widest cell in each column
 	for _, row := range m.rows {
 		for i, cell := range row {
-			if i < numCols && len(cell) > m.columnWidths[i] {
-				m.columnWidths[i] = len(cell)
+			if w := ansi.StringWidth(cell); i < numCols && w > m.columnWidths[i] {
+				m.columnWidths[i] = w
 			}
 		}
 	}
@@ -467,9 +468,10 @@ func (m Model) renderRow(row []string, rowIdx int, isHeader bool) string {
 	for colIdx := 0; colIdx < len(row) && colIdx < len(m.columnWidths); colIdx++ {
 		colWidth := m.columnWidths[colIdx]
 
-		// Add border before column (except first)
+		// Add border before column (except first), only while inside the
+		// viewport - matching renderBorder, which already bounds it
 		if colIdx > 0 && m.showBorders {
-			if currentPos >= m.offsetX {
+			if currentPos >= m.offsetX && currentPos < m.offsetX+m.width {
 				result.WriteString(m.theme.Border.Render("│"))
 			}
 			currentPos++
@@ -489,13 +491,13 @@ func (m Model) renderRow(row []string, rowIdx int, isHeader bool) string {
 		// Render the cell
 		cell := row[colIdx]
 
-		// Truncate if needed
-		if len(cell) > colWidth-2 {
-			cell = cell[:colWidth-3] + "…"
+		// Truncate if needed, on a grapheme boundary so we never split a rune
+		if ansi.StringWidth(cell) > colWidth-2 {
+			cell = ansi.Truncate(cell, colWidth-2, "…")
 		}
 
-		// Pad the cell
-		cell = " " + cell + strings.Repeat(" ", colWidth-len(cell)-1)
+		// Pad the cell out to exactly colWidth display columns
+		cell = " " + cell + strings.Repeat(" ", max(0, colWidth-ansi.StringWidth(cell)-1))
 
 		// Handle partial visibility at the start
 		startOffset := 0
@@ -504,14 +506,22 @@ func (m Model) renderRow(row []string, rowIdx int, isHeader bool) string {
 		}
 
 		// Handle partial visibility at the end
-		endOffset := len(cell)
+		// cell is padded to colWidth columns, so the offsets below are column
+		// positions within it
+		endOffset := colWidth
 		if currentPos+colWidth > m.offsetX+m.width {
-			endOffset = len(cell) - (currentPos + colWidth - m.offsetX - m.width)
+			endOffset = colWidth - (currentPos + colWidth - m.offsetX - m.width)
 		}
 
 		// Extract visible portion
 		if startOffset < endOffset {
-			visibleCell := cell[startOffset:endOffset]
+			visibleCell := ansi.Cut(cell, startOffset, endOffset)
+
+			// A wide grapheme straddling a cut boundary is dropped rather than
+			// split, so pad back to the columns the layout allotted
+			if w := ansi.StringWidth(visibleCell); w < endOffset-startOffset {
+				visibleCell += strings.Repeat(" ", endOffset-startOffset-w)
+			}
 
 			// Apply style
 			style := m.theme.Cell
